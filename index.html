@@ -31,6 +31,18 @@ details summary{cursor:pointer;font-weight:600}
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
 
+<section id="loginBox">
+<h2>Masuk</h2>
+<p style="margin:0 0 6px;color:var(--mut);font-size:14px">Pengaturan toko dan nomor struk tersimpan di akun, jadi sama di semua HP yang masuk dengan akun ini.</p>
+<label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email">
+<label for="lPass">Password (minimal 6 karakter)</label><input id="lPass" type="password" autocomplete="current-password">
+<div class="btns"><button class="pri" id="lIn">Masuk</button><button id="lUp">Daftar akun baru</button></div>
+<div id="lMsg" style="font-size:14px;color:var(--mut);margin-top:8px"></div>
+</section>
+
+<div id="app" hidden>
+<div class="btns" style="margin:-4px 0 12px;align-items:center"><span id="who" style="font-size:14px;color:var(--mut)"></span><button id="lOut">Keluar</button></div>
+
 <section>
 <details id="setBox">
 <summary>Pengaturan toko (isi sekali, tersimpan otomatis)</summary>
@@ -76,15 +88,23 @@ details summary{cursor:pointer;font-weight:600}
 </div>
 <div id="msg">Nomor struk dan waktu terisi otomatis saat dicetak.</div>
 </section>
+</div>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
 const KEY='kasirStrukSet';
 let set={head:'',foot:'Terima kasih !!!',pre:'',next:1,kasir:'',cols:48,rm:6,cust:'HERU B7, AHYAR B7, RIBKA B7'};
-try{Object.assign(set,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(set))}catch(e){}};
+const sb=supabase.createClient('https://fjvfuhgezikeqrztseia.supabase.co','sb_publishable_G7na87JFfYsGQ4kEspXzhg_TcvxdCpU');
+const DEF=JSON.stringify(set);
+let uid=null;
+const save=async()=>{
+ const {next,...data}=set;
+ const {error}=await sb.from('kasir_pengaturan').upsert({user_id:uid,data,nomor_berikut:Math.max(1,+next||1),updated_at:new Date().toISOString()});
+ if(error)throw error;
+};
 let items=[{q:1,u:'PAK',n:'',p:0}];
 let printedAt=null;
 
@@ -176,11 +196,15 @@ function escpos(){
  out.push(0x0A,0x0A,0x0A,0x1D,0x56,0x42,0x00);
  return new Uint8Array(out);
 }
-function done(){set.next=(+set.next||0)+1;save();fillSet();printedAt=null;render()}
-function begin(){printedAt=new Date();render();}
+function done(){set.next=(+set.next||0)+1;fillSet();printedAt=null;render()}
+async function begin(){
+ const {data,error}=await sb.rpc('kasir_ambil_nomor');
+ if(error||data==null)throw new Error(error?error.message:'Nomor struk tidak bisa diambil. Simpan pengaturan dulu.');
+ set.next=data;printedAt=new Date();render();
+}
 
-$('pRaw').onclick=()=>{
- begin();
+$('pRaw').onclick=async()=>{
+ try{await begin()}catch(e){$('msg').textContent='Gagal: '+e.message;return}
  const b=escpos();let s='';b.forEach(x=>s+=String.fromCharCode(x));
  location.href='rawbt:base64,'+btoa(s);
  $('msg').textContent='Dikirim ke aplikasi RawBT. Nomor berikutnya: '+((+set.next)+1);
@@ -198,7 +222,7 @@ $('pBle').onclick=async()=>{
    for(const u of svcs){try{const s=await srv.getPrimaryService(u);for(const c of await s.getCharacteristics()){if(c.properties.write||c.properties.writeWithoutResponse){bleChar=c;break}}}catch(e){} if(bleChar)break}
    if(!bleChar)throw new Error('Printer tidak dikenali. Coba tombol RawBT.');
   }
-  begin();
+  await begin();
   const b=escpos();
   for(let i=0;i<b.length;i+=100)await bleChar.writeValueWithoutResponse?bleChar.writeValueWithoutResponse(b.slice(i,i+100)):bleChar.writeValue(b.slice(i,i+100));
   $('msg').textContent='Tercetak. Nomor berikutnya: '+((+set.next)+1);
@@ -206,14 +230,18 @@ $('pBle').onclick=async()=>{
  }catch(e){bleChar=null;$('msg').textContent='Gagal: '+e.message}
 };
 
-$('pWeb').onclick=()=>{begin();try{window.print()}catch(e){}done()};
+$('pWeb').onclick=async()=>{try{await begin()}catch(e){$('msg').textContent='Gagal: '+e.message;return}try{window.print()}catch(e){}done()};
 $('baru').onclick=()=>{items=[{q:1,u:'PAK',n:'',p:0}];$('bayar').value='';drawItems();render()};
 $('add').onclick=()=>{items.push({q:1,u:'PAK',n:'',p:0});drawItems();render()};
-$('saveSet').onclick=()=>{
+$('saveSet').onclick=async()=>{
  set.head=$('sHead').value;set.foot=$('sFoot').value;set.pre=$('sPre').value.trim();
  set.next=Math.max(1,+$('sNext').value||1);set.kasir=$('sKasir').value;set.cols=+$('sCols').value;set.rm=Math.max(0,Math.min(20,+$('sRm').value||0));set.cust=$('sCust').value;
- save();fillSet();render();$('setBox').open=false;
+ $('saveSet').disabled=true;
+ try{await save();fillSet();render();$('setBox').open=false;$('msg').textContent='Pengaturan tersimpan di akun.'}
+ catch(e){alertMsg('Gagal menyimpan: '+e.message)}
+ $('saveSet').disabled=false;
 };
+function alertMsg(t){$('bakMsg').textContent=t}
 $('expSet').onclick=async()=>{
  const code='KASIR1:'+btoa(unescape(encodeURIComponent(JSON.stringify(set))));
  $('bakBox').value=code;
@@ -224,11 +252,39 @@ $('impSet').onclick=()=>{
  try{
   const t=$('bakBox').value.trim();if(!t.startsWith('KASIR1:'))throw 0;
   const d=JSON.parse(decodeURIComponent(escape(atob(t.slice(7)))));
-  Object.assign(set,d);save();fillSet();render();$('bakMsg').textContent='Pengaturan berhasil dipulihkan.';
+  Object.assign(set,d);fillSet();render();$('setBox').open=true;$('bakMsg').textContent='Pengaturan dipulihkan. Tekan Simpan pengaturan supaya tersimpan di akun.';
  }catch(e){$('bakMsg').textContent='Kode cadangan tidak valid.'}
 };
 ['cust','bayar'].forEach(id=>$(id).addEventListener('input',render));
-fillSet();drawItems();render();
+async function load(){
+ const {data,error}=await sb.from('kasir_pengaturan').select('data,nomor_berikut').maybeSingle();
+ if(error){$('lMsg').textContent='Gagal memuat: '+error.message;return}
+ set=JSON.parse(DEF);
+ if(data){Object.assign(set,data.data||{});set.next=data.nomor_berikut}
+ else{await save()}
+ fillSet();render();
+}
+function show(session){
+ uid=session?.user?.id||null;
+ $('loginBox').hidden=!!uid;$('app').hidden=!uid;
+ $('who').textContent=uid?'Masuk sebagai '+session.user.email:'';
+ if(uid)load();
+}
+sb.auth.getSession().then(({data})=>show(data.session));
+sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')show(session)});
+const cred=()=>({email:$('lEmail').value.trim(),password:$('lPass').value});
+$('lIn').onclick=async()=>{
+ $('lMsg').textContent='Memproses...';
+ const {error}=await sb.auth.signInWithPassword(cred());
+ $('lMsg').textContent=error?('Gagal masuk: '+error.message):'';
+};
+$('lUp').onclick=async()=>{
+ $('lMsg').textContent='Memproses...';
+ const {data,error}=await sb.auth.signUp(cred());
+ $('lMsg').textContent=error?('Gagal daftar: '+error.message):(data.session?'Akun dibuat.':'Akun dibuat. Buka email konfirmasi dulu, lalu tekan Masuk.');
+};
+$('lOut').onclick=()=>sb.auth.signOut();
+drawItems();render();
 }
 </script>
 </body>
