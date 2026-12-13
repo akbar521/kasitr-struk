@@ -24,7 +24,7 @@ pre#prev{background:#fff;color:#000;font:13px/1.3 "Courier New",monospace;paddin
 #msg{font-size:14px;color:var(--mut);margin-top:8px}
 details summary{cursor:pointer;font-weight:600}
 @media(max-width:560px){.row{grid-template-columns:52px 70px minmax(0,1fr);}.row .hrg{grid-column:1/3}.row .del{grid-column:3}}
-@media print{body *{visibility:hidden}#prev,#prev *{visibility:visible}#prev{position:absolute;left:0;top:0;width:80mm;font-size:11px;padding:0}@page{size:80mm auto;margin:2mm}}
+@media print{body *{visibility:hidden}#prev,#prev *{visibility:visible}#prev{position:absolute;left:0;top:0;width:76mm;font-size:2.6mm;line-height:1.25;padding:0;overflow:hidden}@page{size:80mm auto;margin:2mm}}
 </style>
 </head>
 <body>
@@ -198,6 +198,7 @@ function escpos(){
 }
 function done(){set.next=(+set.next||0)+1;fillSet();printedAt=null;render()}
 async function begin(){
+ if(!items.some(it=>it.n&&it.q))throw new Error('Belum ada barang. Isi nama barang dan jumlahnya dulu.');
  const {data,error}=await sb.rpc('kasir_nomor',{p_kode:kode,p_pin:pin});
  if(error||data==null)throw new Error(error?error.message:'PIN salah, silakan masuk ulang.');
  set.next=data;printedAt=new Date();render();
