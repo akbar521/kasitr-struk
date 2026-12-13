@@ -32,11 +32,11 @@ details summary{cursor:pointer;font-weight:600}
 <h1>Kasir struk thermal 80 mm</h1>
 
 <section id="loginBox">
-<h2>Masuk</h2>
-<p style="margin:0 0 6px;color:var(--mut);font-size:14px">Pengaturan toko dan nomor struk tersimpan di akun, jadi sama di semua HP yang masuk dengan akun ini.</p>
-<label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="email">
-<label for="lPass">Password (minimal 6 karakter)</label><input id="lPass" type="password" autocomplete="current-password">
-<div class="btns"><button class="pri" id="lIn">Masuk</button><button id="lUp">Daftar akun baru</button></div>
+<h2>Masuk dengan PIN</h2>
+<p style="margin:0 0 6px;color:var(--mut);font-size:14px">Pengaturan toko dan nomor struk tersimpan di server, sama untuk semua HP yang memakai kode toko dan PIN yang sama.</p>
+<label for="lKode">Kode toko</label><input id="lKode" autocomplete="username" autocapitalize="none" placeholder="contoh: tokoku">
+<label for="lPin">PIN (4–8 angka)</label><input id="lPin" type="password" inputmode="numeric" autocomplete="current-password">
+<div class="btns"><button class="pri" id="lIn">Masuk</button><button id="lUp">Buat kode toko baru</button></div>
 <div id="lMsg" style="font-size:14px;color:var(--mut);margin-top:8px"></div>
 </section>
 
@@ -99,11 +99,11 @@ const KEY='kasirStrukSet';
 let set={head:'',foot:'Terima kasih !!!',pre:'',next:1,kasir:'',cols:48,rm:6,cust:'HERU B7, AHYAR B7, RIBKA B7'};
 const sb=supabase.createClient('https://fjvfuhgezikeqrztseia.supabase.co','sb_publishable_G7na87JFfYsGQ4kEspXzhg_TcvxdCpU');
 const DEF=JSON.stringify(set);
-let uid=null;
+let kode='',pin='';
 const save=async()=>{
  const {next,...data}=set;
- const {error}=await sb.from('kasir_pengaturan').upsert({user_id:uid,data,nomor_berikut:Math.max(1,+next||1),updated_at:new Date().toISOString()});
- if(error)throw error;
+ const {data:r,error}=await sb.rpc('kasir_simpan',{p_kode:kode,p_pin:pin,p_data:data,p_next:Math.max(1,+next||1)});
+ if(error)throw error;if(r)throw new Error(r);
 };
 let items=[{q:1,u:'PAK',n:'',p:0}];
 let printedAt=null;
@@ -198,8 +198,8 @@ function escpos(){
 }
 function done(){set.next=(+set.next||0)+1;fillSet();printedAt=null;render()}
 async function begin(){
- const {data,error}=await sb.rpc('kasir_ambil_nomor');
- if(error||data==null)throw new Error(error?error.message:'Nomor struk tidak bisa diambil. Simpan pengaturan dulu.');
+ const {data,error}=await sb.rpc('kasir_nomor',{p_kode:kode,p_pin:pin});
+ if(error||data==null)throw new Error(error?error.message:'PIN salah, silakan masuk ulang.');
  set.next=data;printedAt=new Date();render();
 }
 
@@ -256,34 +256,29 @@ $('impSet').onclick=()=>{
  }catch(e){$('bakMsg').textContent='Kode cadangan tidak valid.'}
 };
 ['cust','bayar'].forEach(id=>$(id).addEventListener('input',render));
-async function load(){
- const {data,error}=await sb.from('kasir_pengaturan').select('data,nomor_berikut').maybeSingle();
- if(error){$('lMsg').textContent='Gagal memuat: '+error.message;return}
- set=JSON.parse(DEF);
- if(data){Object.assign(set,data.data||{});set.next=data.nomor_berikut}
- else{await save()}
+async function masuk(){
+ kode=$('lKode').value.trim().toLowerCase();pin=$('lPin').value.trim();
+ $('lMsg').textContent='Memproses...';
+ const {data,error}=await sb.rpc('kasir_muat',{p_kode:kode,p_pin:pin});
+ if(error||!data||data.error){$('lMsg').textContent='Gagal masuk: '+(error?error.message:(data&&data.error)||'coba lagi');pin='';return}
+ set=JSON.parse(DEF);Object.assign(set,data.data||{});set.next=data.next;
+ try{localStorage.setItem('kasirKode',kode)}catch(e){}
+ $('lMsg').textContent='';$('lPin').value='';
+ $('loginBox').hidden=true;$('app').hidden=false;$('who').textContent='Toko: '+kode;
  fillSet();render();
 }
-function show(session){
- uid=session?.user?.id||null;
- $('loginBox').hidden=!!uid;$('app').hidden=!uid;
- $('who').textContent=uid?'Masuk sebagai '+session.user.email:'';
- if(uid)load();
-}
-sb.auth.getSession().then(({data})=>show(data.session));
-sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')show(session)});
-const cred=()=>({email:$('lEmail').value.trim(),password:$('lPass').value});
-$('lIn').onclick=async()=>{
- $('lMsg').textContent='Memproses...';
- const {error}=await sb.auth.signInWithPassword(cred());
- $('lMsg').textContent=error?('Gagal masuk: '+error.message):'';
-};
+$('lIn').onclick=masuk;
+$('lPin').addEventListener('keydown',e=>{if(e.key==='Enter')masuk()});
 $('lUp').onclick=async()=>{
+ const k=$('lKode').value.trim().toLowerCase(),p=$('lPin').value.trim();
  $('lMsg').textContent='Memproses...';
- const {data,error}=await sb.auth.signUp(cred());
- $('lMsg').textContent=error?('Gagal daftar: '+error.message):(data.session?'Akun dibuat.':'Akun dibuat. Buka email konfirmasi dulu, lalu tekan Masuk.');
+ const {error}=await sb.rpc('kasir_daftar',{p_kode:k,p_pin:p});
+ if(error){$('lMsg').textContent='Gagal: '+error.message;return}
+ await masuk();
+ if(!$('app').hidden){$('setBox').open=true;$('msg').textContent='Kode toko dibuat. Isi Pengaturan toko lalu tekan Simpan pengaturan.'}
 };
-$('lOut').onclick=()=>sb.auth.signOut();
+$('lOut').onclick=()=>{kode='';pin='';set=JSON.parse(DEF);fillSet();$('app').hidden=true;$('loginBox').hidden=false};
+try{$('lKode').value=localStorage.getItem('kasirKode')||''}catch(e){}
 drawItems();render();
 }
 </script>
