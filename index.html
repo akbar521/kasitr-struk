@@ -47,7 +47,10 @@ details summary{cursor:pointer;font-weight:600}
 </div>
 <label for="sCust">Daftar pelanggan (pisahkan dengan koma)</label>
 <input id="sCust">
-<div class="btns"><button id="saveSet" class="pri">Simpan pengaturan</button></div>
+<div class="btns"><button id="saveSet" class="pri">Simpan pengaturan</button><button id="expSet">Salin cadangan</button><button id="impSet">Tempel cadangan</button></div>
+<label for="bakBox">Kode cadangan pengaturan</label>
+<textarea id="bakBox" placeholder="Tekan Salin cadangan lalu simpan kode ini di WhatsApp/catatan. Untuk memulihkan, tempel kodenya di sini lalu tekan Tempel cadangan."></textarea>
+<div id="bakMsg" style="font-size:14px;color:var(--mut)"></div>
 </details>
 </section>
 
@@ -210,6 +213,19 @@ $('saveSet').onclick=()=>{
  set.head=$('sHead').value;set.foot=$('sFoot').value;set.pre=$('sPre').value.trim();
  set.next=Math.max(1,+$('sNext').value||1);set.kasir=$('sKasir').value;set.cols=+$('sCols').value;set.rm=Math.max(0,Math.min(20,+$('sRm').value||0));set.cust=$('sCust').value;
  save();fillSet();render();$('setBox').open=false;
+};
+$('expSet').onclick=async()=>{
+ const code='KASIR1:'+btoa(unescape(encodeURIComponent(JSON.stringify(set))));
+ $('bakBox').value=code;
+ try{await navigator.clipboard.writeText(code);$('bakMsg').textContent='Kode cadangan tersalin. Simpan di WhatsApp atau catatan.'}
+ catch(e){$('bakBox').select();$('bakMsg').textContent='Salin kode di kotak secara manual.'}
+};
+$('impSet').onclick=()=>{
+ try{
+  const t=$('bakBox').value.trim();if(!t.startsWith('KASIR1:'))throw 0;
+  const d=JSON.parse(decodeURIComponent(escape(atob(t.slice(7)))));
+  Object.assign(set,d);save();fillSet();render();$('bakMsg').textContent='Pengaturan berhasil dipulihkan.';
+ }catch(e){$('bakMsg').textContent='Kode cadangan tidak valid.'}
 };
 ['cust','bayar'].forEach(id=>$(id).addEventListener('input',render));
 fillSet();drawItems();render();
