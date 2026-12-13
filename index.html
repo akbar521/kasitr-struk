@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kasir struk thermal</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#16181b);--card:light-dark(#fff,#22252a);--ink:light-dark(#1b1d21,#eceae6);--mut:light-dark(#6b6f76,#9aa0a8);--line:light-dark(#dcd8d1,#3a3e45);--acc:#c8371e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:16px}
+h1{font-size:24px;margin:4px 0 12px}
+h2{font-size:17px;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;font:16px system-ui;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{min-height:70px}
+button{font:600 15px system-ui;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.row{display:grid;grid-template-columns:60px 80px minmax(0,1fr) 110px 44px;gap:6px;margin-bottom:6px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+pre#prev{background:#fff;color:#000;font:13px/1.3 "Courier New",monospace;padding:12px 12px 12px 4px;border-radius:6px;overflow-x:auto;white-space:pre;margin:0}
+#msg{font-size:14px;color:var(--mut);margin-top:8px}
+details summary{cursor:pointer;font-weight:600}
+@media(max-width:560px){.row{grid-template-columns:52px 70px minmax(0,1fr);}.row .hrg{grid-column:1/3}.row .del{grid-column:3}}
+@media print{body *{visibility:hidden}#prev,#prev *{visibility:visible}#prev{position:absolute;left:0;top:0;width:80mm;font-size:11px;padding:0}@page{size:80mm auto;margin:2mm}}
+</style>
+</head>
+<body>
+<main>
+<h1>Kasir struk thermal 80 mm</h1>
+
+<section>
+<details id="setBox">
+<summary>Pengaturan toko (isi sekali, tersimpan otomatis)</summary>
+<label for="sHead">Kop struk (satu baris per baris)</label>
+<textarea id="sHead" placeholder="NAMA TOKO&#10;Alamat&#10;Kota&#10;No. telepon"></textarea>
+<label for="sFoot">Footer struk</label>
+<textarea id="sFoot" placeholder="Terima kasih !!!"></textarea>
+<div class="g2">
+<div><label for="sPre">Awalan nomor struk</label><input id="sPre" placeholder="R43"></div>
+<div><label for="sNext">Nomor urut berikutnya</label><input id="sNext" type="number" min="1" value="1"></div>
+<div><label for="sKasir">Nama kasir</label><input id="sKasir"></div>
+<div><label for="sRm">Ruang kosong di kanan (karakter)</label><input id="sRm" type="number" min="0" max="20" value="6"></div>
+<div><label for="sCols">Lebar (karakter)</label><select id="sCols"><option value="48">48 – kertas 80 mm</option><option value="32">32 – kertas 58 mm</option></select></div>
+</div>
+<label for="sCust">Daftar pelanggan (pisahkan dengan koma)</label>
+<input id="sCust">
+<div class="btns"><button id="saveSet" class="pri">Simpan pengaturan</button></div>
+</details>
+</section>
+
+<section>
+<h2>Transaksi</h2>
+<label for="cust">Pelanggan</label>
+<select id="cust"></select>
+<label>Barang (jumlah, satuan, nama, harga satuan)</label>
+<div id="items"></div>
+<div class="btns"><button id="add">+ Tambah barang</button></div>
+<label for="bayar">Bayar (Rp)</label>
+<input id="bayar" type="number" min="0" inputmode="numeric">
+</section>
+
+<section>
+<h2>Pratinjau struk</h2>
+<pre id="prev"></pre>
+<div class="btns">
+<button class="pri" id="pRaw">Cetak via RawBT</button>
+<button id="pBle">Cetak Bluetooth langsung</button>
+<button id="pWeb">Cetak via browser</button>
+<button id="baru">Transaksi baru</button>
+</div>
+<div id="msg">Nomor struk dan waktu terisi otomatis saat dicetak.</div>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='kasirStrukSet';
+let set={head:'',foot:'Terima kasih !!!',pre:'',next:1,kasir:'',cols:48,rm:6,cust:'HERU B7, AHYAR B7, RIBKA B7'};
+try{Object.assign(set,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(set))}catch(e){}};
+let items=[{q:1,u:'PAK',n:'',p:0}];
+let printedAt=null;
+
+const rp=n=>Math.round(n||0).toLocaleString('id-ID');
+const pad2=n=>String(n).padStart(2,'0');
+const stamp=d=>`${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()}`;
+const noStr=()=>(set.pre?set.pre+'-':'')+String(set.next).padStart(6,'0');
+const lr=(l,r,w)=>{const s=w-l.length-r.length;return s>0?l+' '.repeat(s)+r:l.slice(0,Math.max(0,w-r.length-1))+' '+r};
+const cut=(s,w)=>s.length>w?s.slice(0,w):s;
+
+function fillSet(){
+ $('sHead').value=set.head;$('sFoot').value=set.foot;$('sPre').value=set.pre;$('sNext').value=set.next;
+ $('sKasir').value=set.kasir;$('sCols').value=set.cols;$('sRm').value=set.rm;$('sCust').value=set.cust;
+ const c=$('cust'),old=c.value;
+ c.innerHTML='';
+ set.cust.split(',').map(s=>s.trim()).filter(Boolean).forEach(n=>{const o=document.createElement('option');o.textContent=n;c.appendChild(o)});
+ if(old)c.value=old;
+ if(!set.head)$('setBox').open=true;
+}
+
+function drawItems(){
+ const box=$('items');box.innerHTML='';
+ items.forEach((it,i)=>{
+  const r=document.createElement('div');r.className='row';
+  const mk=(type,k,ph,cls)=>{const e=document.createElement('input');e.type=type;e.placeholder=ph;e.value=it[k]||'';if(cls)e.className=cls;if(type==='number'){e.min=0;e.inputMode='numeric'}e.oninput=()=>{it[k]=type==='number'?+e.value:e.value;render()};return e};
+  r.append(mk('number','q','Jml'),mk('text','u','Satuan'),mk('text','n','Nama barang'),mk('number','p','Harga','hrg'));
+  const d=document.createElement('button');d.textContent='×';d.className='del';d.setAttribute('aria-label','Hapus');
+  d.onclick=()=>{items.splice(i,1);if(!items.length)items.push({q:1,u:'PAK',n:'',p:0});drawItems();render()};
+  r.append(d);box.append(r);
+ });
+}
+
+function wrap(s,W){
+ s=s.trimEnd();if(!s.length)return[''];
+ const out=[];let cur='';
+ s.split(/ +/).forEach(word=>{
+  if(!word)return;
+  while(word.length>W){if(cur){out.push(cur);cur=''}out.push(word.slice(0,W));word=word.slice(W)}
+  if(!cur)cur=word;else if((cur+' '+word).length<=W)cur+=' '+word;else{out.push(cur);cur=word}
+ });
+ if(cur)out.push(cur);
+ return out.length?out:[''];
+}
+function lines(){
+ const w=Math.max(20,(+set.cols)-(+set.rm||0)),L=[],dash='-'.repeat(w);
+ const keep=t=>t.replace(/\r/g,'').replace(/^\n+|\n+$/g,'').split('\n');
+ const block=t=>{if(t.trim())keep(t).forEach(s=>L.push(...wrap(s,w)))};
+ block(set.head);
+ const no='NO : '+noStr(),tm=stamp(printedAt||new Date());
+ if(no.length+tm.length+1<=w)L.push(lr(no,tm,w));else{L.push(no);L.push(tm)}
+ L.push(...wrap('Cust. '+$('cust').value,w));
+ L.push(dash);
+ let tot=0,cnt=0;
+ const wide=w>=36,nw=wide?w-21:w;
+ items.filter(it=>it.n&&it.q).forEach(it=>{
+  const sub=it.q*it.p;tot+=sub;cnt+=it.q;
+  const nm=wrap(`${it.q} ${(it.u||'').toUpperCase()} x ${it.n.toUpperCase()}`,nw);
+  if(wide){
+   const right=' '+rp(it.p).padStart(8)+' '+rp(sub).padStart(10);
+   L.push(nm[0].padEnd(w-right.length)+right);
+   nm.slice(1).forEach(x=>L.push(x));
+  }else{
+   L.push(...nm);L.push(lr('  @'+rp(it.p),rp(sub),w));
+  }
+ });
+ L.push(dash);
+ const bayar=+$('bayar').value||0;
+ const c=wide?w-20:Math.max(8,w-22);
+ const tl=(left,lab,val)=>{
+  const mid=lab.padEnd(7)+' : ';
+  const rest=w-c-mid.length;
+  const right=mid+(rest>0?val.padStart(rest):val);
+  if(left.length>c-1){L.push(left);left=''}
+  L.push(left.padEnd(c)+right);
+ };
+ tl('ITEM : '+cnt,'Total',rp(tot));
+ tl(set.kasir.trim(),'Bayar',bayar?rp(bayar):'');
+ tl('','Kembali',bayar?rp(bayar-tot):'');
+ L.push(dash);
+ block(set.foot);
+ return L.map(x=>x.trimEnd());
+}
+function render(){$('prev').textContent=lines().join('\n')}
+
+function escpos(){
+ const enc=new TextEncoder(),L=lines();
+ const out=[0x1B,0x40];
+ L.forEach(s=>{const b=enc.encode(s.replace(/[^\x20-\x7E]/g,'?')+'\n');out.push(...b)});
+ out.push(0x0A,0x0A,0x0A,0x1D,0x56,0x42,0x00);
+ return new Uint8Array(out);
+}
+function done(){set.next=(+set.next||0)+1;save();fillSet();printedAt=null;render()}
+function begin(){printedAt=new Date();render();}
+
+$('pRaw').onclick=()=>{
+ begin();
+ const b=escpos();let s='';b.forEach(x=>s+=String.fromCharCode(x));
+ location.href='rawbt:base64,'+btoa(s);
+ $('msg').textContent='Dikirim ke aplikasi RawBT. Nomor berikutnya: '+((+set.next)+1);
+ done();
+};
+
+let bleChar=null;
+$('pBle').onclick=async()=>{
+ if(!navigator.bluetooth){$('msg').textContent='Browser ini tidak mendukung Bluetooth langsung. Pakai Chrome Android, atau tombol RawBT.';return}
+ try{
+  if(!bleChar){
+   const svcs=['000018f0-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+   const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:svcs});
+   const srv=await dev.gatt.connect();
+   for(const u of svcs){try{const s=await srv.getPrimaryService(u);for(const c of await s.getCharacteristics()){if(c.properties.write||c.properties.writeWithoutResponse){bleChar=c;break}}}catch(e){} if(bleChar)break}
+   if(!bleChar)throw new Error('Printer tidak dikenali. Coba tombol RawBT.');
+  }
+  begin();
+  const b=escpos();
+  for(let i=0;i<b.length;i+=100)await bleChar.writeValueWithoutResponse?bleChar.writeValueWithoutResponse(b.slice(i,i+100)):bleChar.writeValue(b.slice(i,i+100));
+  $('msg').textContent='Tercetak. Nomor berikutnya: '+((+set.next)+1);
+  done();
+ }catch(e){bleChar=null;$('msg').textContent='Gagal: '+e.message}
+};
+
+$('pWeb').onclick=()=>{begin();try{window.print()}catch(e){}done()};
+$('baru').onclick=()=>{items=[{q:1,u:'PAK',n:'',p:0}];$('bayar').value='';drawItems();render()};
+$('add').onclick=()=>{items.push({q:1,u:'PAK',n:'',p:0});drawItems();render()};
+$('saveSet').onclick=()=>{
+ set.head=$('sHead').value;set.foot=$('sFoot').value;set.pre=$('sPre').value.trim();
+ set.next=Math.max(1,+$('sNext').value||1);set.kasir=$('sKasir').value;set.cols=+$('sCols').value;set.rm=Math.max(0,Math.min(20,+$('sRm').value||0));set.cust=$('sCust').value;
+ save();fillSet();render();$('setBox').open=false;
+};
+['cust','bayar'].forEach(id=>$(id).addEventListener('input',render));
+fillSet();drawItems();render();
+}
+</script>
+</body>
+</html>
