@@ -20,7 +20,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .row{display:grid;grid-template-columns:60px 80px minmax(0,1fr) 110px 44px;gap:6px;margin-bottom:6px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
-pre#prev{background:#fff;color:#000;font:13px/1.3 "Courier New",monospace;padding:12px 12px 12px 4px;border-radius:6px;overflow-x:auto;white-space:pre;margin:0}
+pre#prev{background:#fff;color:#000;font:13px/1.3 "Courier New",monospace;padding:12px 8px 12px 4px;border-radius:6px;overflow:hidden;white-space:pre;margin:0}
 #msg{font-size:14px;color:var(--mut);margin-top:8px}
 details summary{cursor:pointer;font-weight:600}
 @media(max-width:560px){.row{grid-template-columns:52px 70px minmax(0,1fr);}.row .hrg{grid-column:1/3}.row .del{grid-column:3}}
@@ -187,7 +187,9 @@ function lines(){
  block(set.foot);
  return L.map(x=>x.trimEnd());
 }
-function render(){$('prev').textContent=lines().join('\n')}
+function fit(){const p=$('prev'),cw=p.clientWidth-12;if(cw>0)p.style.fontSize=Math.min(13,cw/((+set.cols||48)*0.61))+'px'}
+function render(){$('prev').textContent=lines().join('\n');fit()}
+const fitObs=new ResizeObserver(fit);fitObs.observe($('prev'));
 
 function escpos(){
  const enc=new TextEncoder(),L=lines();
