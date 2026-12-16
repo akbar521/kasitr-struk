@@ -35,7 +35,7 @@ body.bulk #prev{display:none}body.bulk #bulk,body.bulk #bulk *{visibility:visibl
 <body>
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
-<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.25</p>
+<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.35</p>
 
 <section id="loginBox">
 <h2>Masuk dengan PIN</h2>
@@ -113,7 +113,7 @@ body.bulk #prev{display:none}body.bulk #bulk,body.bulk #bulk *{visibility:visibl
 
 <section id="antreBox" hidden>
 <h2>Siap dicetak</h2>
-<p style="margin:0 0 8px;font-size:13px;color:var(--mut)">Tersimpan di HP ini. Nomor struk dan waktu diberikan saat dicetak.</p>
+<p style="margin:0 0 8px;font-size:13px;color:var(--mut)">Tersimpan di server, sama di semua perangkat dengan kode toko ini. Nomor struk dan waktu diberikan saat dicetak.</p>
 <div class="btns" style="margin-bottom:6px"><button class="pri" id="bulkPdf">Simpan semua jadi PDF</button><button id="hapusSemua">Hapus semua</button></div>
 <div id="antre"></div>
 </section>
@@ -154,7 +154,7 @@ async function refill(){
  }catch(e){}
 }
 function showNext(){if(pool.length)set.next=pool[0];fillSet();render();net()}
-function net(){const e=$('net');if(!e)return;e.textContent=(navigator.onLine?'● Online':'● Offline')+' · sisa nomor offline: '+pool.length;e.style.color=navigator.onLine?'#2e7d32':'#c8371e'}
+function net(){const e=$('net');if(!e)return;const pn=(typeof pend!=='undefined')?Object.keys(pend.add).length+pend.del.length:0;e.textContent=(navigator.onLine?'● Online':'● Offline')+' · sisa nomor offline: '+pool.length+(pn?' · '+pn+' perubahan belum terkirim':'');e.style.color=navigator.onLine?'#2e7d32':'#c8371e'}
 addEventListener('online',()=>{net();if(kode)refill().then(net)});
 addEventListener('offline',net);
 let items=[{q:1,u:'PAK',n:'',p:0}];
@@ -297,9 +297,36 @@ $('pBle').onclick=async()=>{
 $('pWeb').onclick=async()=>{try{await begin()}catch(e){$('msg').textContent='Gagal: '+e.message;return}try{window.print()}catch(e){}done()};
 // ---- transaksi tersimpan ----
 let drafts=[],activeDraft=null;
-const DK=()=>'kasirDraft:'+kode;
-function loadDrafts(){try{drafts=JSON.parse(localStorage.getItem(DK())||'[]')}catch(e){drafts=[]}drawDrafts()}
-function saveDrafts(){try{localStorage.setItem(DK(),JSON.stringify(drafts))}catch(e){}}
+// Daftar disimpan di server. Hanya perubahan yang belum terkirim (saat offline) yang menunggu di HP.
+let known=new Set(),pend={add:{},del:[]},syncing=false;
+const PK=()=>'kasirPend:'+kode;
+function savePend(){try{if(Object.keys(pend.add).length||pend.del.length)localStorage.setItem(PK(),JSON.stringify(pend));else localStorage.removeItem(PK())}catch(e){}}
+function merged(list){const del=new Set(pend.del);const out=list.filter(d=>!del.has(d.id)&&!pend.add[d.id]);Object.values(pend.add).forEach(d=>out.push(d));return out}
+function loadDrafts(){
+ try{pend=JSON.parse(localStorage.getItem(PK())||'null')||{add:{},del:[]}}catch(e){pend={add:{},del:[]}}
+ try{const old=JSON.parse(localStorage.getItem('kasirDraft:'+kode)||'[]');old.forEach(d=>{pend.add[d.id]=d});localStorage.removeItem('kasirDraft:'+kode)}catch(e){}
+ savePend();known=new Set();drafts=merged([]);drawDrafts();syncDrafts();
+}
+function saveDrafts(){
+ const now=new Set(drafts.map(d=>d.id));
+ drafts.forEach(d=>{if(!known.has(d.id))pend.add[d.id]=d});
+ known.forEach(id=>{if(!now.has(id)){if(pend.add[id])delete pend.add[id];else if(!pend.del.includes(id))pend.del.push(id)}});
+ Object.keys(pend.add).forEach(id=>{if(!now.has(id))delete pend.add[id]});
+ known=now;savePend();net();syncDrafts();
+}
+async function syncDrafts(){
+ if(!kode||!pin||!navigator.onLine||syncing)return;
+ syncing=true;
+ try{
+  const adds=Object.values(pend.add),dels=[...pend.del];
+  if(adds.length){const {data,error}=await sb.rpc('kasir_draft_tambah',{p_kode:kode,p_pin:pin,p_drafts:adds});if(error||data==null)throw 0;adds.forEach(d=>{delete pend.add[d.id]})}
+  if(dels.length){const {data,error}=await sb.rpc('kasir_draft_hapus',{p_kode:kode,p_pin:pin,p_ids:dels});if(error||data==null)throw 0;pend.del=pend.del.filter(x=>!dels.includes(x))}
+  savePend();
+  const {data,error}=await sb.rpc('kasir_draft_list',{p_kode:kode,p_pin:pin});
+  if(!error&&Array.isArray(data)){drafts=merged(data);known=new Set(drafts.map(d=>d.id));Object.keys(pend.add).forEach(id=>known.delete(id));drawDrafts()}
+ }catch(e){}
+ syncing=false;net();
+}
 function drawDrafts(){
  const box=$('antre');box.innerHTML='';$('antreBox').hidden=!drafts.length;
  drafts.forEach(d=>{
@@ -433,7 +460,7 @@ $('lUp').onclick=async()=>{
  await masuk();
  if(!$('app').hidden){$('setBox').open=true;$('msg').textContent='Kode toko dibuat. Isi Pengaturan toko lalu tekan Simpan pengaturan.'}
 };
-$('lOut').onclick=()=>{kode='';pin='';set=JSON.parse(DEF);fillSet();$('app').hidden=true;$('loginBox').hidden=false};
+$('lOut').onclick=()=>{drafts=[];known=new Set();drawDrafts();kode='';pin='';set=JSON.parse(DEF);fillSet();$('app').hidden=true;$('loginBox').hidden=false};
 try{$('lKode').value=localStorage.getItem('kasirKode')||''}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){
  const hadCtl=!!navigator.serviceWorker.controller;let reloaded=false;
@@ -451,8 +478,9 @@ async function segarkan(){
   snap();showNext();
  }catch(e){}
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')segarkan()});
-addEventListener('online',segarkan);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){segarkan();syncDrafts()}});
+addEventListener('online',()=>{segarkan();syncDrafts()});
+setInterval(()=>{if(document.visibilityState==='visible')syncDrafts()},30000);
 drawItems();render();
 }
 </script>
