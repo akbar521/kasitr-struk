@@ -59,7 +59,7 @@ details summary{cursor:pointer;font-weight:600}
 </div>
 <label for="sCust">Daftar pelanggan (pisahkan dengan koma)</label>
 <input id="sCust">
-<label for="sProd">Daftar produk (pisahkan dengan koma)</label>
+<label for="sProd">Daftar produk: satu per baris, format NAMA|SATUAN|HARGA</label>
 <textarea id="sProd"></textarea>
 <datalist id="prodList"></datalist>
 <div class="btns"><button id="saveSet" class="pri">Simpan pengaturan</button><button id="expSet">Salin cadangan</button><button id="impSet">Tempel cadangan</button></div>
@@ -99,7 +99,7 @@ details summary{cursor:pointer;font-weight:600}
 {
 const $=id=>document.getElementById(id);
 const KEY='kasirStrukSet';
-let set={head:'',foot:'Terima kasih !!!',pre:'',next:1,kasir:'',cols:48,rm:6,cust:'HERU B7, AHYAR B7, RIBKA B7',prod:'EXTRAJOSS ULT, KOMIX TUBE, KOMIX HRB SA, BEJO, SLA-SI, PROMAG HRB, ENTROSTOP DW, FATIGON SP, FATIGON KAPLET, MIXAGRIP GRGS'};
+let set={head:'',foot:'Terima kasih !!!',pre:'',next:1,kasir:'',cols:48,rm:6,cust:'HERU B7, AHYAR B7, RIBKA B7',prod:'EXTRAJOSS ULT|DOS|156000\nKOMIX TUBE|PCS|12100\nKOMIX HRB SA|PCS|13000\nBEJO|BOX|33000\nSLA-SI|LBR|19000\nPROMAG HRB|PCS|16800\nENTROSTOP DWS|PCS|0\nFATIGON SP|BOX|10950\nFATIGON KAPLET|BOX|78200\nMIXAGRIP GRGS|PCS|16700'};
 const sb=supabase.createClient('https://fjvfuhgezikeqrztseia.supabase.co','sb_publishable_G7na87JFfYsGQ4kEspXzhg_TcvxdCpU');
 const DEF=JSON.stringify(set);
 let kode='',pin='';
@@ -118,10 +118,15 @@ const noStr=()=>(set.pre?set.pre+'-':'')+String(set.next).padStart(6,'0');
 const lr=(l,r,w)=>{const s=w-l.length-r.length;return s>0?l+' '.repeat(s)+r:l.slice(0,Math.max(0,w-r.length-1))+' '+r};
 const cut=(s,w)=>s.length>w?s.slice(0,w):s;
 
+function prods(){
+ const t=(set.prod||'').replace(/\r/g,'');
+ const rows=t.includes('|')||t.includes('\n')?t.split('\n'):t.split(',');
+ return rows.map(r=>{const [n,u,p]=r.split('|').map(x=>(x||'').trim());return {n:(n||'').toUpperCase(),u:(u||'').toUpperCase(),p:+String(p||'').replace(/[^0-9]/g,'')||0}}).filter(x=>x.n);
+}
 function fillSet(){
  $('sHead').value=set.head;$('sFoot').value=set.foot;$('sPre').value=set.pre;$('sNext').value=set.next;
  $('sKasir').value=set.kasir;$('sCols').value=set.cols;$('sRm').value=set.rm;$('sCust').value=set.cust;$('sProd').value=set.prod||'';
- $('prodList').innerHTML='';(set.prod||'').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).forEach(n=>{const o=document.createElement('option');o.value=n;$('prodList').appendChild(o)});
+ $('prodList').innerHTML='';prods().forEach(p=>{const o=document.createElement('option');o.value=p.n;o.label=p.u+(p.p?' · '+rp(p.p):'');$('prodList').appendChild(o)});
  const c=$('cust'),old=c.value;
  c.innerHTML='';
  set.cust.split(',').map(s=>s.trim()).filter(Boolean).forEach(n=>{const o=document.createElement('option');o.textContent=n;c.appendChild(o)});
@@ -134,7 +139,8 @@ function drawItems(){
  items.forEach((it,i)=>{
   const r=document.createElement('div');r.className='row';
   const mk=(type,k,ph,cls)=>{const e=document.createElement('input');e.type=type;e.placeholder=ph;e.value=it[k]||'';if(cls)e.className=cls;if(type==='number'){e.min=0;e.inputMode='numeric'}e.oninput=()=>{it[k]=type==='number'?+e.value:e.value;render()};return e};
-  const nm=mk('text','n','Pilih / ketik barang');nm.setAttribute('list','prodList');nm.style.textTransform='uppercase';
+  const nm=mk('text','n','Pilih / ketik barang');
+  nm.addEventListener('change',()=>{const f=prods().find(x=>x.n===nm.value.trim().toUpperCase());if(f){it.n=f.n;if(f.u)it.u=f.u;if(f.p)it.p=f.p;drawItems();render()}});nm.setAttribute('list','prodList');nm.style.textTransform='uppercase';
   r.append(mk('number','q','Jml'),mk('text','u','Satuan'),nm,mk('number','p','Harga','hrg'));
   const d=document.createElement('button');d.textContent='×';d.className='del';d.setAttribute('aria-label','Hapus');
   d.onclick=()=>{items.splice(i,1);if(!items.length)items.push({q:1,u:'PAK',n:'',p:0});drawItems();render()};
@@ -163,12 +169,12 @@ function lines(){
  L.push(...wrap('Cust. '+$('cust').value,w));
  L.push(dash);
  let tot=0,cnt=0;
- const wide=w>=36,nw=wide?w-21:w;
+ const wide=w>=36,nw=wide?w-19:w;
  items.filter(it=>it.n&&it.q).forEach(it=>{
   const sub=it.q*it.p;tot+=sub;cnt+=it.q;
   const nm=wrap(`${it.q} ${(it.u||'').toUpperCase()} x ${it.n.toUpperCase()}`,nw);
   if(wide){
-   const right=' '+rp(it.p).padStart(8)+' '+rp(sub).padStart(10);
+   const right=' '+rp(it.p).padStart(7)+' '+rp(sub).padStart(9);
    L.push(nm[0].padEnd(w-right.length)+right);
    nm.slice(1).forEach(x=>L.push(x));
   }else{
@@ -177,7 +183,7 @@ function lines(){
  });
  L.push(dash);
  const bayar=+$('bayar').value||0;
- const c=wide?w-20:Math.max(8,w-22);
+ const c=wide?w-18:Math.max(8,w-22);
  const tl=(left,lab,val)=>{
   const mid=lab.padEnd(7)+' : ';
   const rest=w-c-mid.length;
@@ -270,6 +276,7 @@ async function masuk(){
  const {data,error}=await sb.rpc('kasir_muat',{p_kode:kode,p_pin:pin});
  if(error||!data||data.error){$('lMsg').textContent='Gagal masuk: '+(error?error.message:(data&&data.error)||'coba lagi');pin='';return}
  set=JSON.parse(DEF);Object.assign(set,data.data||{});set.next=data.next;
+ if(set.prod&&!set.prod.includes('|'))set.prod=JSON.parse(DEF).prod;
  try{localStorage.setItem('kasirKode',kode)}catch(e){}
  $('lMsg').textContent='';$('lPin').value='';
  $('loginBox').hidden=true;$('app').hidden=false;$('who').textContent='Toko: '+kode;
