@@ -35,7 +35,7 @@ body.bulk #prev{display:none}body.bulk #bulk,body.bulk #bulk *{visibility:visibl
 <body>
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
-<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.35</p>
+<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 13.25</p>
 
 <section id="loginBox">
 <h2>Masuk dengan PIN</h2>
@@ -258,7 +258,7 @@ function escpos(){
  out.push(0x0A,0x0A,0x0A,0x1D,0x56,0x42,0x00);
  return new Uint8Array(out);
 }
-function done(){if(activeDraft){drafts=drafts.filter(d=>d.id!==activeDraft);activeDraft=null;saveDrafts();drawDrafts()}set.next=pool.length?pool[0]:(+set.next||0)+1;net();fillSet();printedAt=null;render()}
+function done(keep){if(activeDraft&&!keep){drafts=drafts.filter(d=>d.id!==activeDraft);activeDraft=null;saveDrafts();drawDrafts()}set.next=pool.length?pool[0]:(+set.next||0)+1;net();fillSet();printedAt=null;render()}
 async function begin(){
  if(!items.some(it=>it.n&&it.q))throw new Error('Belum ada barang. Isi nama barang dan jumlahnya dulu.');
  if(!pool.length)await refill();
@@ -271,8 +271,16 @@ $('pRaw').onclick=async()=>{
  try{await begin()}catch(e){$('msg').textContent='Gagal: '+e.message;return}
  const b=escpos();let s='';b.forEach(x=>s+=String.fromCharCode(x));
  location.href='rawbt:base64,'+btoa(s);
- $('msg').textContent='Dikirim ke aplikasi RawBT. Nomor berikutnya: '+((+set.next)+1);
- done();
+ const no=noStr(),did=activeDraft;
+ done(true);
+ const m=$('msg');m.textContent='Struk No '+no+' dikirim ke RawBT. ';
+ if(did){
+  const ok=document.createElement('button');ok.className='pri';ok.textContent='Struk sudah keluar, hapus dari daftar';
+  ok.onclick=()=>{drafts=drafts.filter(x=>x.id!==did);if(activeDraft===did)activeDraft=null;saveDrafts();drawDrafts();m.textContent='Transaksi dihapus dari daftar Siap dicetak.'};
+  const no2=document.createElement('button');no2.textContent='Belum keluar, biarkan';
+  no2.onclick=()=>{m.textContent='Transaksi tetap di daftar Siap dicetak.'};
+  const w=document.createElement('div');w.className='btns';w.append(ok,no2);m.append(w);
+ }
 };
 
 let bleChar=null;
