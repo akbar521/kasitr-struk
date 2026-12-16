@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kasir struk thermal</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c8371e">
+<link rel="icon" href="icon-192.png">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#16181b);--card:light-dark(#fff,#22252a);--ink:light-dark(#1b1d21,#eceae6);--mut:light-dark(#6b6f76,#9aa0a8);--line:light-dark(#dcd8d1,#3a3e45);--acc:#c8371e}
 *{box-sizing:border-box;min-width:0}
@@ -41,7 +44,7 @@ details summary{cursor:pointer;font-weight:600}
 </section>
 
 <div id="app" hidden>
-<div class="btns" style="margin:-4px 0 12px;align-items:center"><span id="who" style="font-size:14px;color:var(--mut)"></span><button id="lOut">Keluar</button></div>
+<div class="btns" style="margin:-4px 0 12px;align-items:center"><span id="who" style="font-size:14px;color:var(--mut)"></span><span id="net" style="font-size:13px;font-weight:600"></span><button id="lOut">Keluar</button></div>
 
 <section>
 <details id="setBox">
@@ -104,10 +107,32 @@ const sb=supabase.createClient('https://fjvfuhgezikeqrztseia.supabase.co','sb_pu
 const DEF=JSON.stringify(set);
 let kode='',pin='';
 const save=async()=>{
+ if(!navigator.onLine)throw new Error('Tidak ada internet. Pengaturan hanya bisa disimpan saat online.');
  const {next,...data}=set;
+ const nextChanged=+next!==+(pool[0]??next);
  const {data:r,error}=await sb.rpc('kasir_simpan',{p_kode:kode,p_pin:pin,p_data:data,p_next:Math.max(1,+next||1)});
  if(error)throw error;if(r)throw new Error(r);
+ if(nextChanged){pool=[];}
+ snap();await refill();showNext();
 };
+// ---- mode offline ----
+let pool=[];
+const OK=()=>'kasirOff:'+kode;
+async function hashPin(k,p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('kasir:'+k+':'+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+let pinHash='';
+function snap(){try{const {next,...data}=set;localStorage.setItem(OK(),JSON.stringify({data,hash:pinHash,pool}))}catch(e){}}
+function readSnap(k){try{return JSON.parse(localStorage.getItem('kasirOff:'+k)||'null')}catch(e){return null}}
+async function refill(){
+ if(!navigator.onLine||pool.length>=5)return;
+ try{
+  const {data,error}=await sb.rpc('kasir_pesan_nomor',{p_kode:kode,p_pin:pin,p_jumlah:10});
+  if(!error&&data!=null){for(let i=0;i<10;i++)pool.push(data+i);snap()}
+ }catch(e){}
+}
+function showNext(){if(pool.length)set.next=pool[0];fillSet();render();net()}
+function net(){const e=$('net');if(!e)return;e.textContent=(navigator.onLine?'● Online':'● Offline')+' · sisa nomor offline: '+pool.length;e.style.color=navigator.onLine?'#2e7d32':'#c8371e'}
+addEventListener('online',()=>{net();if(kode)refill().then(net)});
+addEventListener('offline',net);
 let items=[{q:1,u:'PAK',n:'',p:0}];
 let printedAt=null;
 
@@ -209,12 +234,13 @@ function escpos(){
  out.push(0x0A,0x0A,0x0A,0x1D,0x56,0x42,0x00);
  return new Uint8Array(out);
 }
-function done(){set.next=(+set.next||0)+1;fillSet();printedAt=null;render()}
+function done(){set.next=pool.length?pool[0]:(+set.next||0)+1;net();fillSet();printedAt=null;render()}
 async function begin(){
  if(!items.some(it=>it.n&&it.q))throw new Error('Belum ada barang. Isi nama barang dan jumlahnya dulu.');
- const {data,error}=await sb.rpc('kasir_nomor',{p_kode:kode,p_pin:pin});
- if(error||data==null)throw new Error(error?error.message:'PIN salah, silakan masuk ulang.');
- set.next=data;printedAt=new Date();render();
+ if(!pool.length)await refill();
+ if(!pool.length)throw new Error('Nomor offline habis. Sambungkan internet sebentar supaya nomor terisi lagi.');
+ set.next=pool.shift();snap();printedAt=new Date();render();
+ refill().then(net);
 }
 
 $('pRaw').onclick=async()=>{
@@ -273,14 +299,26 @@ $('impSet').onclick=()=>{
 async function masuk(){
  kode=$('lKode').value.trim().toLowerCase();pin=$('lPin').value.trim();
  $('lMsg').textContent='Memproses...';
- const {data,error}=await sb.rpc('kasir_muat',{p_kode:kode,p_pin:pin});
- if(error||!data||data.error){$('lMsg').textContent='Gagal masuk: '+(error?error.message:(data&&data.error)||'coba lagi');pin='';return}
- set=JSON.parse(DEF);Object.assign(set,data.data||{});set.next=data.next;
+ const h=await hashPin(kode,pin),loc=readSnap(kode);
+ let data=null,error=null;
+ if(navigator.onLine){try{({data,error}=await sb.rpc('kasir_muat',{p_kode:kode,p_pin:pin}))}catch(e){error={message:'offline',offline:true}}}
+ else error={message:'offline',offline:true};
+ const isNet=error&&(error.offline||/fetch|network|Failed/i.test(error.message||''));
+ if(isNet){
+  if(!loc){$('lMsg').textContent='Tidak ada internet, dan HP ini belum pernah masuk online dengan kode ini.';pin='';return}
+  if(loc.hash!==h){$('lMsg').textContent='Kode toko atau PIN salah.';pin='';return}
+  set=JSON.parse(DEF);Object.assign(set,loc.data||{});pool=loc.pool||[];pinHash=h;
+ }else{
+  if(error||!data||data.error){$('lMsg').textContent='Gagal masuk: '+(error?error.message:(data&&data.error)||'coba lagi');pin='';return}
+  set=JSON.parse(DEF);Object.assign(set,data.data||{});set.next=data.next;
+  pinHash=h;pool=(loc&&loc.hash===h&&loc.pool)||[];
+ }
  if(set.prod&&!set.prod.includes('|'))set.prod=JSON.parse(DEF).prod;
  try{localStorage.setItem('kasirKode',kode)}catch(e){}
  $('lMsg').textContent='';$('lPin').value='';
  $('loginBox').hidden=true;$('app').hidden=false;$('who').textContent='Toko: '+kode;
- fillSet();render();
+ snap();showNext();
+ refill().then(showNext);
 }
 $('lIn').onclick=masuk;
 $('lPin').addEventListener('keydown',e=>{if(e.key==='Enter')masuk()});
@@ -294,6 +332,7 @@ $('lUp').onclick=async()=>{
 };
 $('lOut').onclick=()=>{kode='';pin='';set=JSON.parse(DEF);fillSet();$('app').hidden=true;$('loginBox').hidden=false};
 try{$('lKode').value=localStorage.getItem('kasirKode')||''}catch(e){}
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 drawItems();render();
 }
 </script>
