@@ -33,7 +33,7 @@ details summary{cursor:pointer;font-weight:600}
 <body>
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
-<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 11.30</p>
+<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 11.50</p>
 
 <section id="loginBox">
 <h2>Masuk dengan PIN</h2>
@@ -91,9 +91,16 @@ details summary{cursor:pointer;font-weight:600}
 <button class="pri" id="pRaw">Cetak via RawBT</button>
 <button id="pBle">Cetak Bluetooth langsung</button>
 <button id="pWeb">Cetak via browser</button>
+<button id="simpanTr">Simpan untuk dicetak nanti</button>
 <button id="baru">Transaksi baru</button>
 </div>
 <div id="msg">Nomor struk dan waktu terisi otomatis saat dicetak.</div>
+</section>
+
+<section id="antreBox" hidden>
+<h2>Siap dicetak</h2>
+<p style="margin:0 0 8px;font-size:13px;color:var(--mut)">Tersimpan di HP ini. Nomor struk dan waktu diberikan saat dicetak.</p>
+<div id="antre"></div>
 </section>
 </div>
 </main>
@@ -235,7 +242,7 @@ function escpos(){
  out.push(0x0A,0x0A,0x0A,0x1D,0x56,0x42,0x00);
  return new Uint8Array(out);
 }
-function done(){set.next=pool.length?pool[0]:(+set.next||0)+1;net();fillSet();printedAt=null;render()}
+function done(){if(activeDraft){drafts=drafts.filter(d=>d.id!==activeDraft);activeDraft=null;saveDrafts();drawDrafts()}set.next=pool.length?pool[0]:(+set.next||0)+1;net();fillSet();printedAt=null;render()}
 async function begin(){
  if(!items.some(it=>it.n&&it.q))throw new Error('Belum ada barang. Isi nama barang dan jumlahnya dulu.');
  if(!pool.length)await refill();
@@ -272,7 +279,40 @@ $('pBle').onclick=async()=>{
 };
 
 $('pWeb').onclick=async()=>{try{await begin()}catch(e){$('msg').textContent='Gagal: '+e.message;return}try{window.print()}catch(e){}done()};
-$('baru').onclick=()=>{items=[{q:1,u:'PAK',n:'',p:0}];$('bayar').value='';drawItems();render()};
+// ---- transaksi tersimpan ----
+let drafts=[],activeDraft=null;
+const DK=()=>'kasirDraft:'+kode;
+function loadDrafts(){try{drafts=JSON.parse(localStorage.getItem(DK())||'[]')}catch(e){drafts=[]}drawDrafts()}
+function saveDrafts(){try{localStorage.setItem(DK(),JSON.stringify(drafts))}catch(e){}}
+function drawDrafts(){
+ const box=$('antre');box.innerHTML='';$('antreBox').hidden=!drafts.length;
+ drafts.forEach(d=>{
+  const tot=d.items.reduce((a,it)=>a+it.q*it.p,0);
+  const row=document.createElement('div');
+  row.style.cssText='border-top:1px solid var(--line);padding:10px 0';
+  const t=document.createElement('div');
+  t.textContent=d.cust+' · '+d.items.map(it=>it.q+' '+it.u+' '+it.n).join(', ')+' · Rp'+rp(tot);
+  t.style.fontSize='14px';
+  const bt=document.createElement('div');bt.className='btns';bt.style.marginTop='6px';
+  const mkb=(txt,cls,fn)=>{const b=document.createElement('button');b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;bt.append(b)};
+  const open=()=>{items=JSON.parse(JSON.stringify(d.items));$('cust').value=d.cust;$('bayar').value=d.bayar||'';activeDraft=d.id;drawItems();render()};
+  mkb('Cetak (RawBT)','pri',()=>{open();$('pRaw').click()});
+  mkb('Cetak (Bluetooth)','',()=>{open();$('pBle').click()});
+  mkb('Buka','',()=>{open();$('prev').scrollIntoView({behavior:'smooth'})});
+  mkb('Hapus','',()=>{drafts=drafts.filter(x=>x.id!==d.id);if(activeDraft===d.id)activeDraft=null;saveDrafts();drawDrafts()});
+  row.append(t,bt);box.append(row);
+ });
+}
+$('simpanTr').onclick=()=>{
+ const its=items.filter(it=>it.n&&it.q);
+ if(!its.length){$('msg').textContent='Belum ada barang untuk disimpan.';return}
+ if(activeDraft)drafts=drafts.filter(x=>x.id!==activeDraft);
+ drafts.push({id:Date.now()+''+Math.random().toString(36).slice(2,6),cust:$('cust').value,items:JSON.parse(JSON.stringify(its)),bayar:$('bayar').value});
+ activeDraft=null;saveDrafts();drawDrafts();
+ items=[{q:1,u:'PAK',n:'',p:0}];$('bayar').value='';drawItems();render();
+ $('msg').textContent='Transaksi disimpan. Cetak kapan saja dari daftar Siap dicetak.';
+};
+$('baru').onclick=()=>{activeDraft=null;items=[{q:1,u:'PAK',n:'',p:0}];$('bayar').value='';drawItems();render()};
 $('add').onclick=()=>{items.push({q:1,u:'PAK',n:'',p:0});drawItems();render()};
 $('saveSet').onclick=async()=>{
  set.head=$('sHead').value;set.foot=$('sFoot').value;set.pre=$('sPre').value.trim();
@@ -318,7 +358,7 @@ async function masuk(){
  try{localStorage.setItem('kasirKode',kode)}catch(e){}
  $('lMsg').textContent='';$('lPin').value='';
  $('loginBox').hidden=true;$('app').hidden=false;$('who').textContent='Toko: '+kode;
- snap();showNext();
+ snap();showNext();loadDrafts();
  refill().then(showNext);
 }
 $('lIn').onclick=masuk;
