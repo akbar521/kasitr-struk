@@ -27,13 +27,15 @@ pre#prev{background:#fff;color:#000;font:13px/1.3 "Courier New",monospace;paddin
 #msg{font-size:14px;color:var(--mut);margin-top:8px}
 details summary{cursor:pointer;font-weight:600}
 @media(max-width:560px){.row{grid-template-columns:52px 70px minmax(0,1fr);}.row .hrg{grid-column:1/3}.row .del{grid-column:3}}
-@media print{body *{visibility:hidden}#prev,#prev *{visibility:visible}#prev{position:absolute;left:0;top:0;width:76mm;font-size:2.6mm;line-height:1.25;padding:0;overflow:hidden}@page{size:80mm auto;margin:2mm}}
+@media print{body *{visibility:hidden}#prev,#prev *{visibility:visible}#prev{position:absolute;left:0;top:0;width:76mm;font-size:2.6mm;line-height:1.25;padding:0;overflow:hidden}@page{size:80mm auto;margin:2mm}
+body.bulk #prev{display:none}body.bulk #bulk,body.bulk #bulk *{visibility:visible}body.bulk #bulk{display:block;position:absolute;left:0;top:0;width:76mm}#bulk pre{font:2.6mm/1.25 "Courier New",monospace;margin:0;white-space:pre;break-after:page;page-break-after:always}#bulk pre:last-child{break-after:auto;page-break-after:auto}}
+#bulk{display:none}
 </style>
 </head>
 <body>
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
-<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.05</p>
+<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.15</p>
 
 <section id="loginBox">
 <h2>Masuk dengan PIN</h2>
@@ -112,10 +114,12 @@ details summary{cursor:pointer;font-weight:600}
 <section id="antreBox" hidden>
 <h2>Siap dicetak</h2>
 <p style="margin:0 0 8px;font-size:13px;color:var(--mut)">Tersimpan di HP ini. Nomor struk dan waktu diberikan saat dicetak.</p>
+<div class="btns" style="margin-bottom:6px"><button class="pri" id="bulkPdf">Simpan semua jadi PDF</button></div>
 <div id="antre"></div>
 </section>
 </div>
 </main>
+<div id="bulk"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -330,6 +334,30 @@ $('impTrBtn').onclick=()=>{
   saveDrafts();drawDrafts();$('impTr').value='';
   $('impMsg').textContent=n+' transaksi masuk ke daftar Siap dicetak.';
  }catch(e){$('impMsg').textContent='Kode transaksi tidak valid.'}
+};
+$('bulkPdf').onclick=async()=>{
+ if(!drafts.length)return;
+ const need=drafts.length;
+ for(let i=0;i<6&&pool.length<need&&navigator.onLine;i++){const before=pool.length;await refill();if(pool.length===before){try{const {data}=await sb.rpc('kasir_pesan_nomor',{p_kode:kode,p_pin:pin,p_jumlah:10});if(data!=null){for(let k=0;k<10;k++)pool.push(data+k);snap()}else break}catch(e){break}}}
+ if(pool.length<need){$('msg').textContent='Nomor struk tidak cukup ('+pool.length+' dari '+need+'). Sambungkan internet lalu coba lagi.';return}
+ const keep={items,cust:$('cust').value,bayar:$('bayar').value,next:set.next,at:printedAt};
+ const box=$('bulk');box.innerHTML='';
+ const now=new Date();
+ drafts.forEach(d=>{
+  items=d.items;$('cust').value=d.cust;$('bayar').value=d.bayar||'';
+  set.next=pool.shift();printedAt=now;
+  const pre=document.createElement('pre');pre.textContent=lines().join('\n');box.append(pre);
+ });
+ snap();
+ items=keep.items;$('cust').value=keep.cust;$('bayar').value=keep.bayar;printedAt=null;
+ const n=drafts.length;drafts=[];activeDraft=null;saveDrafts();drawDrafts();
+ set.next=pool.length?pool[0]:set.next;fillSet();render();net();
+ document.body.classList.add('bulk');
+ try{window.print()}catch(e){}
+ setTimeout(()=>document.body.classList.remove('bulk'),1500);
+ addEventListener('afterprint',()=>document.body.classList.remove('bulk'),{once:true});
+ $('msg').textContent=n+' struk dibuat. Di jendela cetak pilih "Simpan sebagai PDF".';
+ refill().then(net);
 };
 $('simpanTr').onclick=()=>{
  const its=items.filter(it=>it.n&&it.q);
