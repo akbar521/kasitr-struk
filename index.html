@@ -175,8 +175,8 @@ function lines(){
   const nm=wrap(`${it.q} ${(it.u||'').toUpperCase()} x ${it.n.toUpperCase()}`,nw);
   if(wide){
    const right=' '+rp(it.p).padStart(7)+' '+rp(sub).padStart(9);
-   L.push(nm[0].padEnd(w-right.length)+right);
-   nm.slice(1).forEach(x=>L.push(x));
+   const full=`${it.q} ${(it.u||'').toUpperCase()} x ${it.n.toUpperCase()}`;
+   L.push(cut(full,w-right.length).padEnd(w-right.length)+right);
   }else{
    L.push(...nm);L.push(lr('  @'+rp(it.p),rp(sub),w));
   }
