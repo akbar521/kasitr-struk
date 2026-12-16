@@ -35,7 +35,7 @@ body.bulk #prev{display:none}body.bulk #bulk,body.bulk #bulk *{visibility:visibl
 <body>
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
-<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.15</p>
+<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.25</p>
 
 <section id="loginBox">
 <h2>Masuk dengan PIN</h2>
@@ -114,7 +114,7 @@ body.bulk #prev{display:none}body.bulk #bulk,body.bulk #bulk *{visibility:visibl
 <section id="antreBox" hidden>
 <h2>Siap dicetak</h2>
 <p style="margin:0 0 8px;font-size:13px;color:var(--mut)">Tersimpan di HP ini. Nomor struk dan waktu diberikan saat dicetak.</p>
-<div class="btns" style="margin-bottom:6px"><button class="pri" id="bulkPdf">Simpan semua jadi PDF</button></div>
+<div class="btns" style="margin-bottom:6px"><button class="pri" id="bulkPdf">Simpan semua jadi PDF</button><button id="hapusSemua">Hapus semua</button></div>
 <div id="antre"></div>
 </section>
 </div>
@@ -334,6 +334,12 @@ $('impTrBtn').onclick=()=>{
   saveDrafts();drawDrafts();$('impTr').value='';
   $('impMsg').textContent=n+' transaksi masuk ke daftar Siap dicetak.';
  }catch(e){$('impMsg').textContent='Kode transaksi tidak valid.'}
+};
+$('hapusSemua').onclick=()=>{
+ if(!drafts.length)return;
+ if(!confirm('Hapus semua '+drafts.length+' transaksi di daftar Siap dicetak?'))return;
+ drafts=[];activeDraft=null;saveDrafts();drawDrafts();
+ $('msg').textContent='Semua transaksi tersimpan sudah dihapus.';
 };
 $('bulkPdf').onclick=async()=>{
  if(!drafts.length)return;
