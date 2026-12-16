@@ -33,7 +33,7 @@ details summary{cursor:pointer;font-weight:600}
 <body>
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
-<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 11.50</p>
+<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.00</p>
 
 <section id="loginBox">
 <h2>Masuk dengan PIN</h2>
@@ -95,6 +95,16 @@ details summary{cursor:pointer;font-weight:600}
 <button id="baru">Transaksi baru</button>
 </div>
 <div id="msg">Nomor struk dan waktu terisi otomatis saat dicetak.</div>
+</section>
+
+<section>
+<details>
+<summary>Impor transaksi</summary>
+<label for="impTr">Tempel kode transaksi (diawali KASIRTR1:)</label>
+<textarea id="impTr"></textarea>
+<div class="btns"><button id="impTrBtn" class="pri">Masukkan ke Siap dicetak</button></div>
+<div id="impMsg" style="font-size:14px;color:var(--mut)"></div>
+</details>
 </section>
 
 <section id="antreBox" hidden>
@@ -291,7 +301,7 @@ function drawDrafts(){
   const row=document.createElement('div');
   row.style.cssText='border-top:1px solid var(--line);padding:10px 0';
   const t=document.createElement('div');
-  t.textContent=d.cust+' · '+d.items.map(it=>it.q+' '+it.u+' '+it.n).join(', ')+' · Rp'+rp(tot);
+  t.textContent=(d.label?d.label+' · ':'')+d.cust+' · '+d.items.map(it=>it.q+' '+it.u+' '+it.n).join(', ')+' · Rp'+rp(tot);
   t.style.fontSize='14px';
   const bt=document.createElement('div');bt.className='btns';bt.style.marginTop='6px';
   const mkb=(txt,cls,fn)=>{const b=document.createElement('button');b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;bt.append(b)};
@@ -303,6 +313,21 @@ function drawDrafts(){
   row.append(t,bt);box.append(row);
  });
 }
+$('impTrBtn').onclick=()=>{
+ try{
+  const t=$('impTr').value.trim();if(!t.startsWith('KASIRTR1:'))throw 0;
+  const arr=JSON.parse(decodeURIComponent(escape(atob(t.slice(9)))));
+  if(!Array.isArray(arr))throw 0;
+  let n=0;
+  arr.forEach((d,i)=>{
+   const its=(d.items||[]).filter(it=>it&&it.n&&+it.q>0).map(it=>({q:+it.q,u:String(it.u||'').toUpperCase(),n:String(it.n).toUpperCase(),p:+it.p||0}));
+   if(!its.length)return;
+   drafts.push({id:Date.now()+'-'+i+Math.random().toString(36).slice(2,5),label:String(d.label||''),cust:String(d.cust||$('cust').value),items:its,bayar:''});n++;
+  });
+  saveDrafts();drawDrafts();$('impTr').value='';
+  $('impMsg').textContent=n+' transaksi masuk ke daftar Siap dicetak.';
+ }catch(e){$('impMsg').textContent='Kode transaksi tidak valid.'}
+};
 $('simpanTr').onclick=()=>{
  const its=items.filter(it=>it.n&&it.q);
  if(!its.length){$('msg').textContent='Belum ada barang untuk disimpan.';return}
