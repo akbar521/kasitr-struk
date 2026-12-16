@@ -33,7 +33,7 @@ details summary{cursor:pointer;font-weight:600}
 <body>
 <main>
 <h1>Kasir struk thermal 80 mm</h1>
-<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.00</p>
+<p style="margin:-8px 0 12px;font-size:12px;color:var(--mut)">Versi 16 Des 2026, 12.05</p>
 
 <section id="loginBox">
 <h2>Masuk dengan PIN</h2>
@@ -100,7 +100,9 @@ details summary{cursor:pointer;font-weight:600}
 <section>
 <details>
 <summary>Impor transaksi</summary>
-<label for="impTr">Tempel kode transaksi (diawali KASIRTR1:)</label>
+<label for="impFile">Pilih file transaksi (.txt)</label>
+<input id="impFile" type="file" accept=".txt,text/plain">
+<label for="impTr">atau tempel kode transaksi (diawali KASIRTR1:)</label>
 <textarea id="impTr"></textarea>
 <div class="btns"><button id="impTrBtn" class="pri">Masukkan ke Siap dicetak</button></div>
 <div id="impMsg" style="font-size:14px;color:var(--mut)"></div>
@@ -313,6 +315,7 @@ function drawDrafts(){
   row.append(t,bt);box.append(row);
  });
 }
+$('impFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('impTr').value=(await f.text()).trim();e.target.value='';$('impTrBtn').click()};
 $('impTrBtn').onclick=()=>{
  try{
   const t=$('impTr').value.trim();if(!t.startsWith('KASIRTR1:'))throw 0;
