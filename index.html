@@ -59,6 +59,9 @@ details summary{cursor:pointer;font-weight:600}
 </div>
 <label for="sCust">Daftar pelanggan (pisahkan dengan koma)</label>
 <input id="sCust">
+<label for="sProd">Daftar produk (pisahkan dengan koma)</label>
+<textarea id="sProd"></textarea>
+<datalist id="prodList"></datalist>
 <div class="btns"><button id="saveSet" class="pri">Simpan pengaturan</button><button id="expSet">Salin cadangan</button><button id="impSet">Tempel cadangan</button></div>
 <label for="bakBox">Kode cadangan pengaturan</label>
 <textarea id="bakBox" placeholder="Tekan Salin cadangan lalu simpan kode ini di WhatsApp/catatan. Untuk memulihkan, tempel kodenya di sini lalu tekan Tempel cadangan."></textarea>
@@ -96,7 +99,7 @@ details summary{cursor:pointer;font-weight:600}
 {
 const $=id=>document.getElementById(id);
 const KEY='kasirStrukSet';
-let set={head:'',foot:'Terima kasih !!!',pre:'',next:1,kasir:'',cols:48,rm:6,cust:'HERU B7, AHYAR B7, RIBKA B7'};
+let set={head:'',foot:'Terima kasih !!!',pre:'',next:1,kasir:'',cols:48,rm:6,cust:'HERU B7, AHYAR B7, RIBKA B7',prod:'EXTRAJOSS ULT, KOMIX TUBE, KOMIX HRB SA, BEJO, SLA-SI, PROMAG HRB, ENTROSTOP DW, FATIGON SP, FATIGON KAPLET, MIXAGRIP GRGS'};
 const sb=supabase.createClient('https://fjvfuhgezikeqrztseia.supabase.co','sb_publishable_G7na87JFfYsGQ4kEspXzhg_TcvxdCpU');
 const DEF=JSON.stringify(set);
 let kode='',pin='';
@@ -117,7 +120,8 @@ const cut=(s,w)=>s.length>w?s.slice(0,w):s;
 
 function fillSet(){
  $('sHead').value=set.head;$('sFoot').value=set.foot;$('sPre').value=set.pre;$('sNext').value=set.next;
- $('sKasir').value=set.kasir;$('sCols').value=set.cols;$('sRm').value=set.rm;$('sCust').value=set.cust;
+ $('sKasir').value=set.kasir;$('sCols').value=set.cols;$('sRm').value=set.rm;$('sCust').value=set.cust;$('sProd').value=set.prod||'';
+ $('prodList').innerHTML='';(set.prod||'').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).forEach(n=>{const o=document.createElement('option');o.value=n;$('prodList').appendChild(o)});
  const c=$('cust'),old=c.value;
  c.innerHTML='';
  set.cust.split(',').map(s=>s.trim()).filter(Boolean).forEach(n=>{const o=document.createElement('option');o.textContent=n;c.appendChild(o)});
@@ -130,7 +134,8 @@ function drawItems(){
  items.forEach((it,i)=>{
   const r=document.createElement('div');r.className='row';
   const mk=(type,k,ph,cls)=>{const e=document.createElement('input');e.type=type;e.placeholder=ph;e.value=it[k]||'';if(cls)e.className=cls;if(type==='number'){e.min=0;e.inputMode='numeric'}e.oninput=()=>{it[k]=type==='number'?+e.value:e.value;render()};return e};
-  r.append(mk('number','q','Jml'),mk('text','u','Satuan'),mk('text','n','Nama barang'),mk('number','p','Harga','hrg'));
+  const nm=mk('text','n','Pilih / ketik barang');nm.setAttribute('list','prodList');nm.style.textTransform='uppercase';
+  r.append(mk('number','q','Jml'),mk('text','u','Satuan'),nm,mk('number','p','Harga','hrg'));
   const d=document.createElement('button');d.textContent='×';d.className='del';d.setAttribute('aria-label','Hapus');
   d.onclick=()=>{items.splice(i,1);if(!items.length)items.push({q:1,u:'PAK',n:'',p:0});drawItems();render()};
   r.append(d);box.append(r);
@@ -238,7 +243,7 @@ $('baru').onclick=()=>{items=[{q:1,u:'PAK',n:'',p:0}];$('bayar').value='';drawIt
 $('add').onclick=()=>{items.push({q:1,u:'PAK',n:'',p:0});drawItems();render()};
 $('saveSet').onclick=async()=>{
  set.head=$('sHead').value;set.foot=$('sFoot').value;set.pre=$('sPre').value.trim();
- set.next=Math.max(1,+$('sNext').value||1);set.kasir=$('sKasir').value;set.cols=+$('sCols').value;set.rm=Math.max(0,Math.min(20,+$('sRm').value||0));set.cust=$('sCust').value;
+ set.next=Math.max(1,+$('sNext').value||1);set.kasir=$('sKasir').value;set.cols=+$('sCols').value;set.rm=Math.max(0,Math.min(20,+$('sRm').value||0));set.cust=$('sCust').value;set.prod=$('sProd').value.toUpperCase();
  $('saveSet').disabled=true;
  try{await save();fillSet();render();$('setBox').open=false;$('msg').textContent='Pengaturan tersimpan di akun.'}
  catch(e){alertMsg('Gagal menyimpan: '+e.message)}
